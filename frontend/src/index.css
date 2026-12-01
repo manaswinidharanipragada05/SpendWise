@@ -1,0 +1,244 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #3525cd;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #4f46e5;
+  --color-on-primary-container: #dad7ff;
+  --color-primary-fixed: #e2dfff;
+  --color-primary-fixed-dim: #c3c0ff;
+  --color-on-primary-fixed: #0f0069;
+  --color-on-primary-fixed-variant: #3323cc;
+
+  --color-secondary: #712ae2;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #8a4cfc;
+  --color-on-secondary-container: #fffbff;
+  --color-secondary-fixed: #eaddff;
+  --color-secondary-fixed-dim: #d2bbff;
+  --color-on-secondary-fixed: #25005a;
+  --color-on-secondary-fixed-variant: #5a00c6;
+
+  --color-tertiary: #3a2cc1;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #534ada;
+  --color-on-tertiary-container: #dbd8ff;
+  --color-tertiary-fixed: #e3dfff;
+  --color-tertiary-fixed-dim: #c3c0ff;
+  --color-on-tertiary-fixed: #100069;
+  --color-on-tertiary-fixed-variant: #372abf;
+
+  --color-surface: #fcf8ff;
+  --color-surface-dim: #dad7f3;
+  --color-surface-bright: #fcf8ff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f5f2ff;
+  --color-surface-container: #efecff;
+  --color-surface-container-high: #e8e5ff;
+  --color-surface-container-highest: #e2e0fc;
+  --color-surface-variant: #e2e0fc;
+  --color-surface-tint: #4d44e3;
+
+  --color-on-surface: #1a1a2e;
+  --color-on-surface-variant: #464555;
+  --color-inverse-surface: #2f2e44;
+  --color-inverse-on-surface: #f2efff;
+  --color-inverse-primary: #c3c0ff;
+
+  --color-background: #fcf8ff;
+  --color-on-background: #1a1a2e;
+
+  --color-outline: #777587;
+  --color-outline-variant: #c7c4d8;
+
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  --font-display-hero: "Plus Jakarta Sans", sans-serif;
+  --font-headline-lg: "Plus Jakarta Sans", sans-serif;
+  --font-headline-md: "Plus Jakarta Sans", sans-serif;
+  --font-headline-sm: "Plus Jakarta Sans", sans-serif;
+  --font-title-md: "Plus Jakarta Sans", sans-serif;
+  --font-body-lg: "Inter", sans-serif;
+  --font-body-md: "Inter", sans-serif;
+  --font-body-sm: "Inter", sans-serif;
+  --font-label-md: "Inter", sans-serif;
+  --font-label-sm: "Inter", sans-serif;
+}
+
+/* Dark Mode Token Overrides preserving Indigo/Violet Fintech Identity */
+.dark {
+  --color-surface: #0e0d1b;
+  --color-surface-dim: #151428;
+  --color-surface-bright: #191830;
+  --color-surface-container-lowest: #161529;
+  --color-surface-container-low: #1d1b34;
+  --color-surface-container: #242240;
+  --color-surface-container-high: #2d2a4e;
+  --color-surface-container-highest: #36335e;
+  --color-surface-variant: #2a2848;
+
+  --color-background: #0e0d1b;
+  --color-on-background: #f2efff;
+  --color-on-surface: #f2efff;
+  --color-on-surface-variant: #b8b5d4;
+  --color-outline: #9895b8;
+  --color-outline-variant: #3b3863;
+
+  --color-primary: #7c74ff;
+  --color-primary-container: #635bff;
+  --color-primary-fixed: #29255c;
+  --color-on-primary-fixed: #e2dfff;
+  --color-secondary: #a26dff;
+  --color-secondary-fixed: #321d61;
+  --color-error: #ff6b7b;
+  --color-error-container: #4a1522;
+  --color-on-error-container: #ffdad6;
+}
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  
+  .font-display-hero {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 48px;
+    line-height: 56px;
+    letter-spacing: -0.03em;
+    font-weight: 700;
+  }
+  
+  .font-headline-lg {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 32px;
+    line-height: 40px;
+    letter-spacing: -0.025em;
+    font-weight: 700;
+  }
+
+  .font-headline-md {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 24px;
+    line-height: 32px;
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+
+  .font-headline-sm {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 20px;
+    line-height: 28px;
+    letter-spacing: -0.015em;
+    font-weight: 600;
+  }
+
+  .font-title-md {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+  }
+
+  .font-body-lg {
+    font-family: 'Inter', sans-serif;
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: -0.01em;
+    font-weight: 400;
+  }
+
+  .font-body-md {
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0em;
+    font-weight: 400;
+  }
+
+  .font-body-sm {
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.01em;
+    font-weight: 400;
+  }
+
+  .font-label-md {
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0em;
+    font-weight: 500;
+  }
+
+  .font-label-sm {
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.01em;
+    font-weight: 500;
+  }
+
+  .font-mono-metric-lg {
+    font-family: 'Inter', monospace, sans-serif;
+    font-size: 28px;
+    line-height: 34px;
+    letter-spacing: -0.02em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-mono-metric-md {
+    font-family: 'Inter', monospace, sans-serif;
+    font-size: 18px;
+    line-height: 24px;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Material symbol baseline alignment */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  vertical-align: middle;
+}
