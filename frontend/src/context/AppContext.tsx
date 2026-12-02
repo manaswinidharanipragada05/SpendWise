@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import type { Database } from '../types/database';
 import {
   Transaction,
   SavingsGoal,
@@ -304,54 +305,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (recRes.error) throw recRes.error;
         if (budgetsRes.error) throw budgetsRes.error;
 
-        // Profile mapping (create if missing)
-        let profileRow = profileRes.data;
+        // The database signup trigger owns profile creation. Never create a
+        // second profile from the client if the trigger/query is misconfigured.
+        const profileRow = profileRes.data;
         if (!profileRow) {
-          const fallbackName =
-            (sbUser.user_metadata?.full_name as string) ||
-            sbUser.email?.split('@')[0] ||
-            'User';
-          const { data: createdProfile, error: createProfErr } = await supabase
-            .from('profiles')
-            .insert({
-              id: sbUser.id,
-              display_name: fallbackName,
-              email: sbUser.email || '',
-              theme: user.theme,
-            })
-            .select()
-            .single();
-          if (!createProfErr && createdProfile) {
-            profileRow = createdProfile;
-          }
+          throw new Error('Your profile was not found. Please contact support or try signing in again.');
         }
 
-        if (profileRow) {
-          setUser({
-            id: profileRow.id,
-            name: profileRow.display_name || 'User',
-            email: profileRow.email || sbUser.email || '',
-            avatarUrl: profileRow.avatar_url || '',
-            tier: profileRow.tier || 'Standard',
-            currencyCode: profileRow.currency_code || 'INR',
-            currencySymbol: profileRow.currency_symbol || '₹',
-            openingBalance: Number(profileRow.opening_balance ?? 0),
-            monthlyBudget: Number(profileRow.monthly_budget ?? 35000),
-            theme: profileRow.theme === 'dark' ? 'dark' : 'light',
-            notifications: {
-              driftWarnings: profileRow.notifications?.driftWarnings ?? true,
-              milestoneAlerts: profileRow.notifications?.milestoneAlerts ?? true,
-              billReminders: profileRow.notifications?.billReminders ?? true,
-            },
-            dashboardWidgets: {
-              ...DEFAULT_DASHBOARD_WIDGETS,
-              ...(profileRow.dashboard_widgets || {}),
-            },
-          });
+        if (sbUser.email && profileRow.email !== sbUser.email) {
+          const { data: synchronizedProfile, error: profileEmailError } = await supabase
+            .from('profiles')
+            .update({ email: sbUser.email })
+            .eq('id', sbUser.id)
+            .select('id')
+            .maybeSingle();
+          if (profileEmailError) throw profileEmailError;
+          if (!synchronizedProfile) throw new Error('Could not synchronize your profile email.');
         }
+
+        setUser({
+          id: profileRow.id,
+          name: profileRow.display_name || 'User',
+          email: sbUser.email || profileRow.email || '',
+          avatarUrl: profileRow.avatar_url || '',
+          tier: profileRow.tier || 'Standard',
+          currencyCode: profileRow.currency_code || 'INR',
+          currencySymbol: profileRow.currency_symbol || '₹',
+          openingBalance: Number(profileRow.opening_balance ?? 0),
+          monthlyBudget: Number(profileRow.monthly_budget ?? 35000),
+          theme: profileRow.theme === 'dark' ? 'dark' : 'light',
+          notifications: {
+            driftWarnings: profileRow.notifications?.driftWarnings ?? true,
+            milestoneAlerts: profileRow.notifications?.milestoneAlerts ?? true,
+            billReminders: profileRow.notifications?.billReminders ?? true,
+          },
+          dashboardWidgets: {
+            ...DEFAULT_DASHBOARD_WIDGETS,
+            ...(profileRow.dashboard_widgets || {}),
+          },
+        });
 
         // Transactions mapping
-        const mappedTxns: Transaction[] = (txnsRes.data || []).map((row: any) => ({
+        const mappedTxns: Transaction[] = (txnsRes.data || []).map((row) => ({
           id: row.id,
           title: row.title,
           subtitle: row.subtitle || undefined,
@@ -371,7 +366,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         // Contributions grouped by goal_id
         const contribByGoal: Record<string, Contribution[]> = {};
-        (contribRes.data || []).forEach((c: any) => {
+        (contribRes.data || []).forEach((c) => {
           if (!contribByGoal[c.goal_id]) contribByGoal[c.goal_id] = [];
           contribByGoal[c.goal_id].push({
             id: c.id,
@@ -383,7 +378,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
 
         // Goals mapping
-        const mappedGoals: SavingsGoal[] = (goalsRes.data || []).map((g: any) => ({
+        const mappedGoals: SavingsGoal[] = (goalsRes.data || []).map((g) => ({
           id: g.id,
           title: g.title,
           subtitle: g.subtitle || undefined,
@@ -399,7 +394,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setGoals(mappedGoals);
 
         // Recurring rules mapping
-        const mappedRecurring: RecurringRule[] = (recRes.data || []).map((r: any) => ({
+        const mappedRecurring: RecurringRule[] = (recRes.data || []).map((r) => ({
           id: r.id,
           title: r.title,
           amount: Number(r.amount),
@@ -416,7 +411,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Category budgets mapping (seed defaults if user has none)
         if (budgetsRes.data && budgetsRes.data.length > 0) {
           setCategoryBudgets(
-            budgetsRes.data.map((b: any) => ({
+            budgetsRes.data.map((b) => ({
               id: b.id,
               category: b.category,
               monthlyCap: Number(b.monthly_cap),
@@ -432,13 +427,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             color: b.color,
             icon: b.icon,
           }));
-          const { data: seeded } = await supabase
+          const { data: seeded, error: seedError } = await supabase
             .from('category_budgets')
-            .insert(seedRows)
+            .upsert(seedRows, { onConflict: 'user_id,category' })
             .select();
+          if (seedError) throw seedError;
           if (seeded) {
             setCategoryBudgets(
-              seeded.map((b: any) => ({
+              seeded.map((b) => ({
                 id: b.id,
                 category: b.category,
                 monthlyCap: Number(b.monthly_cap),
@@ -456,7 +452,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setDataLoading(false);
       }
     },
-    [addToast, user.theme]
+    [addToast]
   );
 
   // Initialize Supabase Auth session & listener
@@ -474,6 +470,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!isMounted) return;
       if (error) {
         setAuthLoading(false);
+        addToast(error.message, 'error');
         return;
       }
       const sessionUser = data.session?.user ?? null;
@@ -481,8 +478,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAuthLoading(false);
       if (sessionUser && hasFetchedForUser.current !== sessionUser.id) {
         hasFetchedForUser.current = sessionUser.id;
+        setTransactions([]);
+        setGoals([]);
+        setRecurringRules([]);
+        setCategoryBudgets(DEFAULT_CATEGORY_BUDGETS);
         fetchUserData(sessionUser);
       }
+    }).catch((error: unknown) => {
+      if (!isMounted) return;
+      setAuthLoading(false);
+      addToast(error instanceof Error ? error.message : 'Failed to restore your Supabase session.', 'error');
     });
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
@@ -494,7 +499,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (sessionUser) {
         if (hasFetchedForUser.current !== sessionUser.id) {
           hasFetchedForUser.current = sessionUser.id;
+          setTransactions([]);
+          setGoals([]);
+          setRecurringRules([]);
+          setCategoryBudgets(DEFAULT_CATEGORY_BUDGETS);
           fetchUserData(sessionUser);
+        }
+        if (event === 'USER_UPDATED') {
+          window.setTimeout(() => {
+            if (isMounted) fetchUserData(sessionUser);
+          }, 0);
         }
         if (event === 'SIGNED_IN') {
           setCurrentViewState('dashboard');
@@ -514,7 +528,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isMounted = false;
       authSub.subscription.unsubscribe();
     };
-  }, [fetchUserData]);
+  }, [addToast, fetchUserData]);
 
   const refreshData = useCallback(async () => {
     if (authUser) {
@@ -873,6 +887,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast('Sign in with Supabase to save transactions.', 'error');
       return false;
     }
+    if (!Number.isFinite(data.amount) || data.amount <= 0) {
+      addToast('Transaction amount must be a positive number.', 'error');
+      return false;
+    }
 
     const { data: inserted, error } = await supabase
       .from('transactions')
@@ -937,26 +955,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast('Sign in required to update transactions.', 'error');
       return false;
     }
+    if (updates.amount !== undefined && (!Number.isFinite(updates.amount) || updates.amount <= 0)) {
+      addToast('Transaction amount must be a positive number.', 'error');
+      return false;
+    }
 
-    const payload: Record<string, any> = {};
+    const payload: Database['public']['Tables']['transactions']['Update'] = {};
     if (updates.title !== undefined) payload.title = updates.title;
     if (updates.subtitle !== undefined) payload.subtitle = updates.subtitle || null;
     if (updates.amount !== undefined) payload.amount = updates.amount;
     if (updates.type !== undefined) payload.type = updates.type;
     if (updates.category !== undefined) payload.category = updates.category;
     if (updates.date !== undefined) payload.date = updates.date;
+    if (updates.time !== undefined) payload.time = updates.time || null;
     if (updates.account !== undefined) payload.account = updates.account;
+    if (updates.accountDetails !== undefined) payload.account_details = updates.accountDetails || null;
+    if (updates.status !== undefined) payload.status = updates.status;
     if (updates.notes !== undefined) payload.notes = updates.notes || null;
+    if (updates.taxNote !== undefined) payload.tax_note = updates.taxNote || null;
     if (updates.icon !== undefined) payload.icon = updates.icon;
 
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from('transactions')
       .update(payload)
       .eq('id', id)
-      .eq('user_id', authUser.id);
+      .eq('user_id', authUser.id)
+      .select('id')
+      .maybeSingle();
 
-    if (error) {
-      addToast(error.message || 'Failed to update transaction.', 'error');
+    if (error || !updated) {
+      addToast(error?.message || 'Transaction not found or could not be updated.', 'error');
       return false;
     }
 
@@ -971,14 +999,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from('transactions')
       .delete()
       .eq('id', id)
-      .eq('user_id', authUser.id);
+      .eq('user_id', authUser.id)
+      .select('id')
+      .maybeSingle();
 
-    if (error) {
-      addToast(error.message || 'Failed to delete transaction.', 'error');
+    if (error || !deleted) {
+      addToast(error?.message || 'Transaction not found or could not be deleted.', 'error');
       return false;
     }
 
@@ -1011,6 +1041,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast('Sign in required to create goals.', 'error');
       return false;
     }
+    if (
+      !Number.isFinite(goalData.targetAmount) ||
+      goalData.targetAmount <= 0 ||
+      !Number.isFinite(goalData.currentAmount) ||
+      goalData.currentAmount < 0
+    ) {
+      addToast('Goal amounts must be valid; the target must be positive and the saved amount cannot be negative.', 'error');
+      return false;
+    }
 
     const { data: inserted, error } = await supabase
       .from('savings_goals')
@@ -1041,8 +1080,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetAmount: Number(inserted.target_amount),
       currentAmount: Number(inserted.current_amount),
       targetDate: inserted.target_date,
-      category: inserted.category,
-      icon: inserted.icon,
+      category: inserted.category || 'General',
+      icon: inserted.icon || 'savings',
       imageUrl: inserted.image_url || undefined,
       isPriority: Boolean(inserted.is_priority),
       contributions: [],
@@ -1057,24 +1096,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast('Sign in required to update goals.', 'error');
       return false;
     }
+    if (
+      (updates.targetAmount !== undefined &&
+        (!Number.isFinite(updates.targetAmount) || updates.targetAmount <= 0)) ||
+      (updates.currentAmount !== undefined &&
+        (!Number.isFinite(updates.currentAmount) || updates.currentAmount < 0))
+    ) {
+      addToast('Goal amounts are invalid.', 'error');
+      return false;
+    }
 
-    const payload: Record<string, any> = {};
+    const payload: Database['public']['Tables']['savings_goals']['Update'] = {};
     if (updates.title !== undefined) payload.title = updates.title;
     if (updates.subtitle !== undefined) payload.subtitle = updates.subtitle || null;
     if (updates.targetAmount !== undefined) payload.target_amount = updates.targetAmount;
     if (updates.currentAmount !== undefined) payload.current_amount = updates.currentAmount;
     if (updates.targetDate !== undefined) payload.target_date = updates.targetDate;
     if (updates.category !== undefined) payload.category = updates.category;
+    if (updates.icon !== undefined) payload.icon = updates.icon;
+    if (updates.imageUrl !== undefined) payload.image_url = updates.imageUrl || null;
     if (updates.isPriority !== undefined) payload.is_priority = updates.isPriority;
 
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from('savings_goals')
       .update(payload)
       .eq('id', id)
-      .eq('user_id', authUser.id);
+      .eq('user_id', authUser.id)
+      .select('id')
+      .maybeSingle();
 
-    if (error) {
-      addToast(error.message || 'Failed to update savings goal.', 'error');
+    if (error || !updated) {
+      addToast(error?.message || 'Savings goal not found or could not be updated.', 'error');
       return false;
     }
 
@@ -1089,14 +1141,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from('savings_goals')
       .delete()
       .eq('id', id)
-      .eq('user_id', authUser.id);
+      .eq('user_id', authUser.id)
+      .select('id')
+      .maybeSingle();
 
-    if (error) {
-      addToast(error.message || 'Failed to delete savings goal.', 'error');
+    if (error || !deleted) {
+      addToast(error?.message || 'Savings goal not found or could not be deleted.', 'error');
       return false;
     }
 
@@ -1115,7 +1169,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast('Sign in required to record contributions.', 'error');
       return false;
     }
-    if (amount <= 0) return false;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      addToast('Contribution amount must be a positive number.', 'error');
+      return false;
+    }
 
     const targetGoal = goals.find((g) => g.id === goalId);
     if (!targetGoal) {
@@ -1125,42 +1182,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const today = new Date().toISOString().split('T')[0];
 
-    const { data: contribRow, error: contribErr } = await supabase
-      .from('savings_goal_contributions')
-      .insert({
-        goal_id: goalId,
-        user_id: authUser.id,
-        amount,
-        date: today,
-        note: note || 'Goal deposit',
-        source_account: account,
-      })
-      .select()
-      .single();
+    const { data: contributionResult, error: contributionError } = await supabase.rpc(
+      'contribute_to_savings_goal',
+      {
+        p_goal_id: goalId,
+        p_amount: amount,
+        p_date: today,
+        p_note: note || 'Goal deposit',
+        p_source_account: account,
+      }
+    );
 
-    if (contribErr || !contribRow) {
-      addToast(contribErr?.message || 'Failed to record contribution.', 'error');
+    const contributionRow = contributionResult?.[0];
+    if (contributionError || !contributionRow) {
+      const errorMessage =
+        contributionError?.code === 'PGRST202'
+          ? 'Savings contribution support is not installed. Apply the contribute_to_savings_goal Supabase migration.'
+          : contributionError?.message || 'Failed to record contribution and update the goal balance.';
+      addToast(
+        errorMessage,
+        'error'
+      );
       return false;
     }
 
-    const newCurrent = targetGoal.currentAmount + amount;
-    const { error: goalErr } = await supabase
-      .from('savings_goals')
-      .update({ current_amount: newCurrent })
-      .eq('id', goalId)
-      .eq('user_id', authUser.id);
-
-    if (goalErr) {
-      addToast(goalErr.message || 'Failed to update goal balance.', 'error');
-      return false;
-    }
-
+    const newCurrent = Number(contributionRow.goal_current_amount);
     const newContrib: Contribution = {
-      id: contribRow.id,
-      amount: Number(contribRow.amount),
-      date: contribRow.date,
-      note: contribRow.note || undefined,
-      sourceAccount: contribRow.source_account || undefined,
+      id: contributionRow.contribution_id,
+      amount,
+      date: today,
+      note: note || 'Goal deposit',
+      sourceAccount: account,
     };
 
     setGoals((prev) =>
@@ -1186,6 +1238,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addRecurringRule = async (data: Omit<RecurringRule, 'id'>): Promise<boolean> => {
     if (!supabase || !authUser) {
       addToast('Sign in required to create recurring rules.', 'error');
+      return false;
+    }
+    if (!Number.isFinite(data.amount) || data.amount <= 0) {
+      addToast('Recurring amount must be a positive number.', 'error');
       return false;
     }
 
@@ -1221,7 +1277,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       nextDueDate: inserted.next_due_date,
       account: inserted.account,
       status: inserted.status,
-      icon: inserted.icon,
+      icon: inserted.icon || 'autorenew',
     };
 
     setRecurringRules((prev) => [...prev, newRule]);
@@ -1234,8 +1290,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast('Sign in required to update recurring rules.', 'error');
       return false;
     }
+    if (updates.amount !== undefined && (!Number.isFinite(updates.amount) || updates.amount <= 0)) {
+      addToast('Recurring amount must be a positive number.', 'error');
+      return false;
+    }
 
-    const payload: Record<string, any> = {};
+    const payload: Database['public']['Tables']['recurring_transactions']['Update'] = {};
     if (updates.title !== undefined) payload.title = updates.title;
     if (updates.amount !== undefined) payload.amount = updates.amount;
     if (updates.type !== undefined) payload.type = updates.type;
@@ -1244,15 +1304,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (updates.nextDueDate !== undefined) payload.next_due_date = updates.nextDueDate;
     if (updates.account !== undefined) payload.account = updates.account;
     if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.icon !== undefined) payload.icon = updates.icon;
 
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from('recurring_transactions')
       .update(payload)
       .eq('id', id)
-      .eq('user_id', authUser.id);
+      .eq('user_id', authUser.id)
+      .select('id')
+      .maybeSingle();
 
-    if (error) {
-      addToast(error.message || 'Failed to update recurring rule.', 'error');
+    if (error || !updated) {
+      addToast(error?.message || 'Recurring rule not found or could not be updated.', 'error');
       return false;
     }
 
@@ -1278,14 +1341,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from('recurring_transactions')
       .delete()
       .eq('id', id)
-      .eq('user_id', authUser.id);
+      .eq('user_id', authUser.id)
+      .select('id')
+      .maybeSingle();
 
-    if (error) {
-      addToast(error.message || 'Failed to delete recurring rule.', 'error');
+    if (error || !deleted) {
+      addToast(error?.message || 'Recurring rule not found or could not be deleted.', 'error');
       return false;
     }
 
@@ -1324,9 +1389,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast('Sign in required to update budgets.', 'error');
       return false;
     }
+    if (!Number.isFinite(monthlyCap) || monthlyCap < 0) {
+      addToast('Budget cap must be a valid non-negative number.', 'error');
+      return false;
+    }
 
     const existing = categoryBudgets.find((b) => b.category === category);
-    const { error } = await supabase.from('category_budgets').upsert(
+    const { data: savedBudget, error } = await supabase.from('category_budgets').upsert(
       {
         user_id: authUser.id,
         category,
@@ -1335,19 +1404,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         icon: existing?.icon || CATEGORY_ICON_MAP[category] || 'category',
       },
       { onConflict: 'user_id,category' }
-    );
+    ).select('id').single();
 
-    if (error) {
-      addToast(error.message || `Failed to update budget for ${category}.`, 'error');
+    if (error || !savedBudget) {
+      addToast(error?.message || `Failed to save budget for ${category}.`, 'error');
       return false;
     }
 
     setCategoryBudgets((prev) =>
       prev.some((b) => b.category === category)
-        ? prev.map((b) => (b.category === category ? { ...b, monthlyCap } : b))
+        ? prev.map((b) => (b.category === category ? { ...b, id: savedBudget.id, monthlyCap } : b))
         : [
             ...prev,
             {
+              id: savedBudget.id,
               category,
               monthlyCap,
               color: CATEGORY_COLOR_MAP[category] || '#3525cd',
@@ -1360,7 +1430,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // User Profile (Supabase PostgreSQL)
   const updateUser = async (updates: Partial<UserProfile>): Promise<boolean> => {
-    const nextUser = { ...user, ...updates };
+    let nextUser = { ...user, ...updates };
     // Theme toggle can apply locally even before DB save
     if (updates.theme && (!supabase || !authUser)) {
       setUser(nextUser);
@@ -1372,31 +1442,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const payload: Record<string, any> = {};
-    if (updates.name !== undefined) payload.display_name = updates.name;
-    if (updates.email !== undefined) payload.email = updates.email;
-    if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl;
-    if (updates.currencyCode !== undefined) payload.currency_code = updates.currencyCode;
-    if (updates.currencySymbol !== undefined) payload.currency_symbol = updates.currencySymbol;
-    if (updates.openingBalance !== undefined) payload.opening_balance = updates.openingBalance;
-    if (updates.monthlyBudget !== undefined) payload.monthly_budget = updates.monthlyBudget;
-    if (updates.theme !== undefined) payload.theme = updates.theme;
-    if (updates.notifications !== undefined) payload.notifications = updates.notifications;
-    if (updates.dashboardWidgets !== undefined) payload.dashboard_widgets = updates.dashboardWidgets;
-
-    const { error } = await supabase
-      .from('profiles')
-      .update(payload)
-      .eq('id', authUser.id);
-
-    if (error) {
-      addToast(error.message || 'Failed to save profile preferences.', 'error');
+    if (
+      (updates.monthlyBudget !== undefined &&
+        (!Number.isFinite(updates.monthlyBudget) || updates.monthlyBudget < 0)) ||
+      (updates.openingBalance !== undefined && !Number.isFinite(updates.openingBalance))
+    ) {
+      addToast('Profile budget and balance values must be valid numbers.', 'error');
       return false;
     }
 
-    setUser(nextUser);
-    addToast('Preferences saved', 'success');
-    return true;
+    const requestedEmail = updates.email?.trim();
+    const emailChangeRequested = Boolean(requestedEmail && requestedEmail !== authUser.email);
+    try {
+      if (emailChangeRequested && requestedEmail) {
+        const { data: updatedAuth, error: emailError } = await supabase.auth.updateUser({
+          email: requestedEmail,
+        });
+        if (emailError) {
+          addToast(emailError.message || 'Could not update your sign-in email.', 'error');
+          return false;
+        }
+        nextUser = { ...nextUser, email: updatedAuth.user.email || authUser.email || user.email };
+      }
+
+      const payload: Database['public']['Tables']['profiles']['Update'] = {};
+      if (updates.name !== undefined) payload.display_name = updates.name;
+      if (emailChangeRequested) payload.email = nextUser.email;
+      if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl;
+      if (updates.currencyCode !== undefined) payload.currency_code = updates.currencyCode;
+      if (updates.currencySymbol !== undefined) payload.currency_symbol = updates.currencySymbol;
+      if (updates.openingBalance !== undefined) payload.opening_balance = updates.openingBalance;
+      if (updates.monthlyBudget !== undefined) payload.monthly_budget = updates.monthlyBudget;
+      if (updates.theme !== undefined) payload.theme = updates.theme;
+      if (updates.notifications !== undefined) payload.notifications = updates.notifications;
+      if (updates.dashboardWidgets !== undefined) payload.dashboard_widgets = updates.dashboardWidgets;
+
+      const { data: savedProfile, error } = await supabase
+        .from('profiles')
+        .update(payload)
+        .eq('id', authUser.id)
+        .select('id')
+        .maybeSingle();
+
+      if (error || !savedProfile) {
+        addToast(error?.message || 'Profile not found or preferences could not be saved.', 'error');
+        return false;
+      }
+
+      setUser(nextUser);
+      addToast(
+        emailChangeRequested && nextUser.email !== requestedEmail
+          ? 'Preferences saved. Confirm your new email address to finish updating your sign-in email.'
+          : 'Preferences saved',
+        emailChangeRequested && nextUser.email !== requestedEmail ? 'info' : 'success'
+      );
+      return true;
+    } catch (error: unknown) {
+      addToast(
+        error instanceof Error ? error.message : 'A network error prevented saving profile changes.',
+        'error'
+      );
+      return false;
+    }
   };
 
   // Real Supabase Authentication Functions
@@ -1465,13 +1572,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = async () => {
     if (supabase) {
-      await supabase.auth.signOut();
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+          addToast(error.message || 'Could not sign out. Please try again.', 'error');
+          return;
+        }
+      } catch (error: unknown) {
+        addToast(
+          error instanceof Error ? error.message : 'Could not sign out due to a network error.',
+          'error'
+        );
+        return;
+      }
     }
     setAuthUser(null);
     hasFetchedForUser.current = null;
     setTransactions([]);
     setGoals([]);
     setRecurringRules([]);
+    setCategoryBudgets(DEFAULT_CATEGORY_BUDGETS);
+    setUser((prev) => ({ ...DEFAULT_USER_PROFILE, theme: prev.theme }));
     setCurrentViewState('landing');
     window.location.hash = 'landing';
     addToast('Signed out securely', 'info');
@@ -1508,15 +1629,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { success: false, error: error.message };
     }
 
-    await supabase.auth.signOut();
+    let signOutError: string | null = null;
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) signOutError = error.message;
+    } catch (error: unknown) {
+      signOutError = error instanceof Error ? error.message : 'Local session cleanup failed.';
+    }
     setAuthUser(null);
     hasFetchedForUser.current = null;
     setTransactions([]);
     setGoals([]);
     setRecurringRules([]);
+    setCategoryBudgets(DEFAULT_CATEGORY_BUDGETS);
+    setUser((prev) => ({ ...DEFAULT_USER_PROFILE, theme: prev.theme }));
     setCurrentViewState('landing');
     window.location.hash = 'landing';
-    addToast('Your account and financial data have been permanently deleted.', 'info');
+    if (signOutError) {
+      addToast(`Account deleted, but local session cleanup failed: ${signOutError}`, 'error');
+    } else {
+      addToast('Your account and financial data have been permanently deleted.', 'info');
+    }
     return { success: true };
   };
 
