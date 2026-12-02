@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express from 'express';
+import { createAnalyticsModule } from './analytics/index.js';
 import { env } from './config/env.js';
 import { createExpenseController } from './controllers/expenseController.js';
 import {
@@ -11,7 +12,7 @@ import { createExpenseRouter } from './routes/expenseRoutes.js';
 import { ExpenseService } from './services/expenseService.js';
 import { sendSuccess } from './utils/apiResponse.js';
 
-export function createApp({ expenseRepository } = {}) {
+export function createApp({ expenseRepository, budgetProvider } = {}) {
   const app = express();
 
   app.use(cors({ origin: env.corsOrigin }));
@@ -34,6 +35,10 @@ export function createApp({ expenseRepository } = {}) {
   const expenseController = createExpenseController(expenseService);
 
   app.use('/api/expenses', createExpenseRouter(expenseController));
+  app.use(
+    '/api/analytics',
+    createAnalyticsModule({ expenseRepository: repository, budgetProvider })
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);
