@@ -6,16 +6,27 @@ node_modules/
 .env.*
 !.env.example
 
-# Build files
+# Build & generated artifacts
 dist/
 build/
+.next/
+coverage/
 
-# Logs
+# Python
+__pycache__/
+.venv/
+venv/
+
+# Logs & temporary files
 *.log
+*.tmp
+*.temp
 
 # Operating system files
 .DS_Store
 Thumbs.db
 
-# Editor settings
+# IDE / Editor settings
 .vscode/
+.idea/
+*.swp
