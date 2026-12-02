@@ -1,8 +1,24 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 
 export const ConfirmDialog: React.FC = () => {
-  const { confirmDialog, closeConfirm } = useApp();
+  const { confirmDialog, closeConfirm, addToast } = useApp();
+  const [isConfirming, setIsConfirming] = useState(false);
+
+  const handleConfirm = async () => {
+    setIsConfirming(true);
+    try {
+      await confirmDialog.onConfirm();
+      closeConfirm();
+    } catch (error: unknown) {
+      addToast(
+        error instanceof Error ? error.message : 'The requested action failed due to a network error.',
+        'error'
+      );
+    } finally {
+      setIsConfirming(false);
+    }
+  };
 
   if (!confirmDialog.isOpen) return null;
 
@@ -35,16 +51,15 @@ export const ConfirmDialog: React.FC = () => {
           <button
             type="button"
             onClick={closeConfirm}
+            disabled={isConfirming}
             className="h-10 px-4 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-md text-label-md transition-colors"
           >
             Cancel
           </button>
           <button
             type="button"
-            onClick={() => {
-              confirmDialog.onConfirm();
-              closeConfirm();
-            }}
+            onClick={handleConfirm}
+            disabled={isConfirming}
             className={`h-10 px-5 rounded-xl font-label-md text-label-md font-semibold transition-all shadow-sm ${
               confirmDialog.isDestructive
                 ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20'
