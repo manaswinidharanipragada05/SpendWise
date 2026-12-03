@@ -2,9 +2,9 @@
 
 REST API module for **Expense Management** in the SpendWise application, built with Node.js, Express.js, and ES Modules (`import`/`export`).
 
-> **Temporary Storage Notice:**  
-> Because the PostgreSQL database and connection are not yet finalized, this module currently uses an **in-memory repository** (`src/repositories/inMemoryExpenseRepository.js`). **All stored expenses reset when the server restarts.**  
-> All data access is isolated behind the `ExpenseRepository` interface so PostgreSQL can be integrated later without rewriting controllers or services.
+> **Storage Modes:**  
+> - **PostgreSQL (`STORAGE_DRIVER=postgres`):** Persistent storage backed by PostgreSQL (`src/repositories/postgresExpenseRepository.js`), using `DATABASE_URL`. Recommended for production (including Render + Supabase).  
+> - **In-Memory (`STORAGE_DRIVER=memory`):** Optional development fallback (`src/repositories/inMemoryExpenseRepository.js`) where expenses reset when the server restarts.
 
 ---
 
@@ -12,8 +12,9 @@ REST API module for **Expense Management** in the SpendWise application, built w
 
 ```bash
 cd backend
-cp .env.example .env   # optional; defaults work in development
+cp .env.example .env
 npm install
+npm run migrate        # optional: runs SQL migrations manually (also runs automatically on startup when STORAGE_DRIVER=postgres)
 npm run dev            # starts with file watching on http://localhost:5000
 ```
 
@@ -22,6 +23,16 @@ Run automated tests:
 ```bash
 npm test
 ```
+
+### Render Deployment Environment Variables
+
+Configure the following environment variables in your Render service:
+
+- `NODE_ENV=production`
+- `STORAGE_DRIVER=postgres`
+- `DATABASE_URL=<your Supabase PostgreSQL connection string>`
+- `SUPABASE_URL=<your Supabase project URL>`
+- `CORS_ORIGIN=<your deployed frontend URL>`
 
 ---
 
@@ -150,13 +161,17 @@ Base URL: `http://localhost:5000`
 
 ---
 
-## PostgreSQL & Supabase Auth Integration Guide (For Database Developer)
+## PostgreSQL & Supabase Integration Architecture
 
-1. **PostgreSQL Repository:**
-   - Create `src/repositories/postgresExpenseRepository.js` extending `ExpenseRepository` (`src/repositories/expenseRepository.js`).
-   - Implement `create(userId, expenseData)`, `findAll(userId, filters)`, `findById(userId, expenseId)`, `update(userId, expenseId, updateData)`, and `delete(userId, expenseId)` using parameterized SQL queries (`$1, $2, ...`) scoped by `user_id = $userId`.
-   - Map PostgreSQL row columns to the camelCase expense shape expected by `ExpenseService`.
-   - Wire `PostgresExpenseRepository` in `src/app.js` when `env.storageDriver === 'postgres'`.
-2. **Supabase Authentication:**
-   - Update `requireAuth` in `src/middleware/authMiddleware.js` to verify the `Authorization: Bearer <token>` JWT via Supabase Auth or `SUPABASE_JWT_SECRET`, and set `req.user = { id: decoded.sub, isAuthenticated: true }`.
-   - Controllers already read `req.user.id` and ignore any `userId` sent in `req.body`.
+1. **PostgreSQL Repository (`src/repositories/postgresExpenseRepository.js`):**
+   - Extends `ExpenseRepository` (`src/repositories/expenseRepository.js`).
+   - Uses parameterized SQL queries (`$1, $2, ...`) scoped by `user_id` on every query.
+   - Maps `public.expenses` columns to the camelCase expense shape expected by `ExpenseService`.
+   - Activated in `src/app.js` when `STORAGE_DRIVER=postgres`.
+2. **Migrations (`src/db/migrate.js` & `src/db/migrations/`):**
+   - Idempotent SQL migrations tracked in `public.schema_migrations`.
+   - Automatically executed on server startup when `STORAGE_DRIVER=postgres`, or manually via `npm run migrate`.
+3. **Supabase Authentication (`src/middleware/authMiddleware.js`):**
+   - Verifies `Authorization: Bearer <token>` JWTs using `jose` against the Supabase JWKS endpoint (`${SUPABASE_URL}/auth/v1/.well-known/jwks.json` or `SUPABASE_JWKS_URL`), validating signature, expiration, issuer, audience, and UUID `sub`.
+   - Enforced unconditionally when `NODE_ENV=production`.
+   - Controllers read `req.user.id` and ignore any `userId` sent in `req.body` or query parameters.
