@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/common/Sidebar';
 import { Header } from './components/common/Header';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ToastContainer } from './components/common/Toast';
 import { ConfirmDialog } from './components/common/ConfirmDialog';
 import { AddTransactionModal } from './components/modals/AddTransactionModal';
@@ -99,12 +100,17 @@ const AppContent: React.FC = () => {
             </div>
           )}
 
-          {currentView === 'dashboard' && <DashboardView />}
-          {currentView === 'transactions' && <TransactionsView />}
-          {currentView === 'analytics' && <AnalyticsView />}
-          {currentView === 'savings-goals' && <SavingsGoalsView />}
-          {currentView === 'recurring' && <RecurringView />}
-          {currentView === 'settings' && <SettingsView />}
+          <ErrorBoundary
+            resetKey={currentView}
+            fallbackTitle="This section encountered an unexpected error"
+          >
+            {currentView === 'dashboard' && <DashboardView />}
+            {currentView === 'transactions' && <TransactionsView />}
+            {currentView === 'analytics' && <AnalyticsView />}
+            {currentView === 'savings-goals' && <SavingsGoalsView />}
+            {currentView === 'recurring' && <RecurringView />}
+            {currentView === 'settings' && <SettingsView />}
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -123,8 +129,10 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
+    <ErrorBoundary fallbackTitle="SpendWise encountered an unexpected error">
+      <AppProvider>
+        <AppContent />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

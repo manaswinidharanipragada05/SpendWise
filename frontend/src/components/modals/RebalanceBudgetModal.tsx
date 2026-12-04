@@ -30,6 +30,7 @@ export const RebalanceBudgetModal: React.FC = () => {
   };
 
   const handleSave = async () => {
+    if (isSaving) return;
     setIsSaving(true);
     try {
       const results = await Promise.all(

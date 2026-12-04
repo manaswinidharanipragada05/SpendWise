@@ -50,6 +50,7 @@ export const AddRecurringModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const val = Number(amount.replace(/,/g, ''));
     if (!title.trim()) {
       setError('Subscription or bill name is required.');

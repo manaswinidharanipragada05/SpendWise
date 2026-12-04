@@ -1181,6 +1181,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const today = new Date().toISOString().split('T')[0];
+    const normalizedNote = note?.trim() || 'Goal deposit';
+
+    let newContribId: string | null = null;
+    let newCurrent: number | null = null;
 
     const { data: contributionResult, error: contributionError } = await supabase.rpc(
       'contribute_to_savings_goal',
@@ -1188,30 +1192,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         p_goal_id: goalId,
         p_amount: amount,
         p_date: today,
-        p_note: note || 'Goal deposit',
+        p_note: normalizedNote,
         p_source_account: account,
       }
     );
 
     const contributionRow = contributionResult?.[0];
-    if (contributionError || !contributionRow) {
-      const errorMessage =
-        contributionError?.code === 'PGRST202'
-          ? 'Savings contribution support is not installed. Apply the contribute_to_savings_goal Supabase migration.'
-          : contributionError?.message || 'Failed to record contribution and update the goal balance.';
+    if (!contributionError && contributionRow) {
+      newContribId = contributionRow.contribution_id;
+      newCurrent = Number(contributionRow.goal_current_amount);
+    } else if (
+      contributionError?.code === 'PGRST202' ||
+      contributionError?.message?.toLowerCase().includes('contribute_to_savings_goal')
+    ) {
+      // Fallback to direct RLS-scoped Supabase writes when the RPC function is not yet installed.
+      const { data: freshGoal, error: fetchGoalError } = await supabase
+        .from('savings_goals')
+        .select('id, current_amount')
+        .eq('id', goalId)
+        .eq('user_id', authUser.id)
+        .maybeSingle();
+
+      if (fetchGoalError || !freshGoal) {
+        addToast(fetchGoalError?.message || 'Selected savings goal not found.', 'error');
+        return false;
+      }
+
+      const nextAmount = Math.round((Number(freshGoal.current_amount) + amount) * 100) / 100;
+
+      const { data: insertedContrib, error: insertContribError } = await supabase
+        .from('savings_goal_contributions')
+        .insert({
+          goal_id: goalId,
+          user_id: authUser.id,
+          amount,
+          date: today,
+          note: normalizedNote,
+          source_account: account,
+        })
+        .select('id')
+        .single();
+
+      if (insertContribError || !insertedContrib) {
+        addToast(insertContribError?.message || 'Failed to record contribution.', 'error');
+        return false;
+      }
+
+      const { data: updatedGoal, error: updateGoalError } = await supabase
+        .from('savings_goals')
+        .update({ current_amount: nextAmount })
+        .eq('id', goalId)
+        .eq('user_id', authUser.id)
+        .select('current_amount')
+        .single();
+
+      if (updateGoalError || !updatedGoal) {
+        await supabase
+          .from('savings_goal_contributions')
+          .delete()
+          .eq('id', insertedContrib.id)
+          .eq('user_id', authUser.id);
+        addToast(updateGoalError?.message || 'Failed to update savings goal balance.', 'error');
+        return false;
+      }
+
+      newContribId = insertedContrib.id;
+      newCurrent = Number(updatedGoal.current_amount);
+    } else {
       addToast(
-        errorMessage,
+        contributionError?.message || 'Failed to record contribution and update the goal balance.',
         'error'
       );
       return false;
     }
 
-    const newCurrent = Number(contributionRow.goal_current_amount);
     const newContrib: Contribution = {
-      id: contributionRow.contribution_id,
+      id: newContribId!,
       amount,
       date: today,
-      note: note || 'Goal deposit',
+      note: normalizedNote,
       sourceAccount: account,
     };
 
@@ -1220,7 +1279,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         g.id === goalId
           ? {
               ...g,
-              currentAmount: newCurrent,
+              currentAmount: newCurrent!,
               contributions: [newContrib, ...(g.contributions || [])],
             }
           : g

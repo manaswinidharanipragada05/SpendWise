@@ -14,14 +14,15 @@ export function formatCurrency(
   currencyCode: string = 'INR',
   options?: { minimumFractionDigits?: number; maximumFractionDigits?: number }
 ): string {
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
   const locale = LOCALE_MAP[currencyCode] || 'en-IN';
-  const minDigits = options?.minimumFractionDigits ?? 2;
-  const maxDigits = options?.maximumFractionDigits ?? 2;
-  const absFormatted = Math.abs(amount).toLocaleString(locale, {
+  const maxDigits = Math.min(20, Math.max(0, options?.maximumFractionDigits ?? 2));
+  const minDigits = Math.min(maxDigits, Math.max(0, options?.minimumFractionDigits ?? 2));
+  const absFormatted = Math.abs(safeAmount).toLocaleString(locale, {
     minimumFractionDigits: minDigits,
     maximumFractionDigits: maxDigits,
   });
-  return `${amount < 0 ? '-' : ''}${currencySymbol}${absFormatted}`;
+  return `${safeAmount < 0 ? '-' : ''}${currencySymbol}${absFormatted}`;
 }
 
 export function formatCompactCurrency(

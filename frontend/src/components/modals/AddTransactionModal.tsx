@@ -52,6 +52,7 @@ export const AddTransactionModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const cleaned = amount.replace(/,/g, '').trim();
     const parsedAmount = Number(cleaned);
 

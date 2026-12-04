@@ -42,6 +42,7 @@ export const AddGoalModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const target = Number(targetAmount.replace(/,/g, ''));
     const current = Number(currentAmount.replace(/,/g, '') || 0);
 
@@ -281,6 +282,7 @@ export const ContributeModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const parsedAmount = Number(amount.replace(/,/g, ''));
     if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
       setError('Please enter a valid positive contribution amount.');

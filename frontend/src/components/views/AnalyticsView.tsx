@@ -784,6 +784,7 @@ export const AnalyticsView: React.FC = () => {
                     recurring rules (~
                     <span className="text-primary font-semibold">
                       {formatCurrency(Math.round(recurringMonthlyOutflow), user.currencySymbol, user.currencyCode, {
+                        minimumFractionDigits: 0,
                         maximumFractionDigits: 0,
                       })}
                       /mo

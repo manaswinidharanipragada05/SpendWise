@@ -404,10 +404,12 @@ export const DashboardView: React.FC = () => {
                     <div className="font-label-md text-label-md font-semibold truncate">{alert.category}</div>
                     <div className="text-xs opacity-90">
                       {formatCurrency(alert.spent, user.currencySymbol, user.currencyCode, {
+                        minimumFractionDigits: 0,
                         maximumFractionDigits: 0,
                       })}{' '}
                       /{' '}
                       {formatCurrency(alert.cap, user.currencySymbol, user.currencyCode, {
+                        minimumFractionDigits: 0,
                         maximumFractionDigits: 0,
                       })}
                     </div>
@@ -1028,7 +1030,7 @@ export const DashboardView: React.FC = () => {
                           Math.max(0, priorityGoal.targetAmount - priorityGoal.currentAmount),
                           user.currencySymbol,
                           user.currencyCode,
-                          { maximumFractionDigits: 0 }
+                          { minimumFractionDigits: 0, maximumFractionDigits: 0 }
                         )}{' '}
                         to go
                       </span>
@@ -1090,11 +1092,13 @@ export const DashboardView: React.FC = () => {
                   <div className="flex items-center justify-between font-body-sm text-body-sm text-on-surface-variant pt-1">
                     <span className="tabular-nums font-mono-metric-md text-body-md text-on-surface font-semibold">
                       {formatCurrency(secondaryGoal.currentAmount, user.currencySymbol, user.currencyCode, {
+                        minimumFractionDigits: 0,
                         maximumFractionDigits: 0,
                       })}
                     </span>
                     <span className="text-outline">
                       / {formatCurrency(secondaryGoal.targetAmount, user.currencySymbol, user.currencyCode, {
+                        minimumFractionDigits: 0,
                         maximumFractionDigits: 0,
                       })}
                     </span>
